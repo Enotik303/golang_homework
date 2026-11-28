@@ -11,6 +11,7 @@ const (
 	defaultMovieBaseURL   = "https://homeworksite.site"
 	defaultHTTPAddr       = ":8080"
 	defaultGRPCAddr       = ":50051"
+	defaultDatabaseURL    = "postgres://postgres:password@localhost:5432/movies?sslmode=disable"
 	defaultRequestTimeout = 5 * time.Second
 	defaultWorkers        = 10
 )
@@ -18,6 +19,7 @@ const (
 type config struct {
 	movieBaseURL   string        // MOVIE_BASE_URL
 	httpAddr       string        // HTTP_ADDR
+	databaseURL    string        // DATABASE_URL
 	grpcAddr       string        // GRPC_ADDR (необязательная)
 	requestTimeout time.Duration // REQUEST_TIMEOUT (необязательная)
 	workers        int
@@ -27,6 +29,7 @@ func loadConfig() (config, error) {
 	cfg := config{
 		movieBaseURL:   strings.TrimRight(getenv("MOVIE_BASE_URL", defaultMovieBaseURL), "/"),
 		httpAddr:       getenv("HTTP_ADDR", defaultHTTPAddr),
+		databaseURL:    getenv("DATABASE_URL", defaultDatabaseURL),
 		grpcAddr:       getenv("GRPC_ADDR", defaultGRPCAddr),
 		requestTimeout: defaultRequestTimeout,
 		workers:        defaultWorkers,

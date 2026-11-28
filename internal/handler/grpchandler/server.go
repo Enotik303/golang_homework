@@ -59,7 +59,7 @@ func toProto(m domain.Movie) *moviepb.Movie {
 }
 
 func toStatus(err error) error {
-	code := codes.Unavailable
+	code := codes.Internal
 	switch {
 	case errors.Is(err, domain.ErrInvalidRange):
 		code = codes.InvalidArgument
@@ -71,6 +71,8 @@ func toStatus(err error) error {
 		code = codes.Canceled
 	case errors.Is(err, domain.ErrRateLimited):
 		code = codes.ResourceExhausted
+	case errors.Is(err, domain.ErrUpstream):
+		code = codes.Unavailable
 	}
 	return status.Error(code, err.Error())
 }

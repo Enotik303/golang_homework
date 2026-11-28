@@ -106,8 +106,11 @@ func statusFor(err error) int {
 		return 499
 	case errors.Is(err, domain.ErrRateLimited):
 		return http.StatusServiceUnavailable
-	default:
+	case errors.Is(err, domain.ErrUpstream):
 		return http.StatusBadGateway
+	default:
+		// данные читаются из БД, поэтому всё остальное — внутренняя ошибка сервиса
+		return http.StatusInternalServerError
 	}
 }
 

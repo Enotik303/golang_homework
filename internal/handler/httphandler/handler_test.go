@@ -3,6 +3,7 @@ package httphandler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -92,5 +93,13 @@ func TestSwaggerAvailable(t *testing.T) {
 	}
 	if rec := get(h, "/swagger/openapi.json"); rec.Code != http.StatusOK || rec.Body.Len() == 0 {
 		t.Fatalf("openapi.json не отдаётся: код %d", rec.Code)
+	}
+}
+
+func TestStorageErrorIs500(t *testing.T) {
+	h := NewRouter(fakeUC{err: errors.New("база недоступна")})
+
+	if rec := get(h, "/last-movie"); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("ожидали 500, получили %d", rec.Code)
 	}
 }

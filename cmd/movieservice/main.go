@@ -15,9 +15,11 @@ import (
 
 	"movieservice/gen/moviepb"
 	"movieservice/internal/adapter/moviestand"
+	"movieservice/internal/adapter/postgres"
 	"movieservice/internal/handler/grpchandler"
 	"movieservice/internal/handler/httphandler"
 	"movieservice/internal/usecase"
+	"movieservice/migrations"
 )
 
 func main() {
@@ -33,8 +35,26 @@ func run() error {
 		return err
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	repo, err := postgres.NewRepository(ctx, cfg.databaseURL)
+	if err != nil {
+		return err
+	}
+	defer repo.Close()
+
+	if err := repo.Migrate(migrations.FS); err != nil {
+		return err
+	}
+	slog.Info("миграции применены")
+
 	provider := moviestand.NewClient(cfg.movieBaseURL, cfg.requestTimeout)
-	uc := usecase.NewService(provider, cfg.workers)
+	uc := usecase.NewService(provider, repo, cfg.workers)
+
+	if err := uc.SyncMovies(ctx); err != nil {
+		return err
+	}
 
 	httpSrv := &http.Server{
 		Addr:              cfg.httpAddr,
@@ -48,9 +68,6 @@ func run() error {
 	}
 	grpcSrv := grpc.NewServer()
 	moviepb.RegisterMovieServiceServer(grpcSrv, grpchandler.NewServer(uc))
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 2)
 	go func() {

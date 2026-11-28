@@ -3,12 +3,12 @@
   "info": {
     "title": "Movies API",
     "version": "1.0.0",
-    "description": "Сервис-обёртка над внешним фильм-стендом."
+    "description": "Сервис фильмов. Данные хранятся в PostgreSQL и синхронизируются с внешним фильм-стендом при старте."
   },
   "paths": {
     "/load-movies": {
       "get": {
-        "summary": "Загрузить фильмы в диапазоне [from; to]",
+        "summary": "Получить фильмы из БД в диапазоне [from; to]",
         "parameters": [
           {
             "name": "from",
@@ -27,7 +27,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Массив фильмов. Если часть фильмов не загрузилась, для них в массиве приходит элемент с полями id и error (и заголовок X-Failed-Count).",
+            "description": "Массив фильмов. Если часть фильмов отсутствует в БД, для них в массиве приходит элемент с полями id и error (и заголовок X-Failed-Count).",
             "content": {
               "application/json": {
                 "schema": {
@@ -39,17 +39,17 @@
           },
           "400": { "$ref": "#/components/responses/BadRequest" },
           "404": { "$ref": "#/components/responses/NotFound" },
-          "502": { "$ref": "#/components/responses/BadGateway" },
+          "500": { "$ref": "#/components/responses/InternalError" },
           "504": { "$ref": "#/components/responses/GatewayTimeout" }
         }
       }
     },
     "/last-movie": {
       "get": {
-        "summary": "Найти последний доступный фильм",
+        "summary": "Получить последний фильм (с максимальным id) из БД",
         "responses": {
           "200": {
-            "description": "Последний фильм на стенде",
+            "description": "Последний фильм в БД",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/Movie" }
@@ -57,7 +57,7 @@
             }
           },
           "404": { "$ref": "#/components/responses/NotFound" },
-          "502": { "$ref": "#/components/responses/BadGateway" },
+          "500": { "$ref": "#/components/responses/InternalError" },
           "504": { "$ref": "#/components/responses/GatewayTimeout" }
         }
       }
@@ -98,15 +98,15 @@
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "NotFound": {
-        "description": "Фильм не найден на стенде",
+        "description": "Фильм не найден в БД",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
-      "BadGateway": {
-        "description": "Ошибка внешнего стенда",
+      "InternalError": {
+        "description": "Внутренняя ошибка сервиса (например, недоступна БД)",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       },
       "GatewayTimeout": {
-        "description": "Стенд не ответил за отведённое время",
+        "description": "БД не ответила за отведённое время",
         "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
       }
     }
