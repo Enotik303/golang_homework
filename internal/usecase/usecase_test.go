@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"movieservice/internal/domain"
 )
@@ -12,9 +15,13 @@ import (
 type fakeProvider struct {
 	last   int
 	failID map[int]error
+	calls  *atomic.Int64
 }
 
 func (f fakeProvider) GetMovie(_ context.Context, id int) (domain.Movie, error) {
+	if f.calls != nil {
+		f.calls.Add(1)
+	}
 	if err, ok := f.failID[id]; ok {
 		return domain.Movie{}, err
 	}
@@ -87,5 +94,24 @@ func TestLoadMoviesInvalidRange(t *testing.T) {
 		if !errors.Is(err, domain.ErrInvalidRange) {
 			t.Errorf("from=%d to=%d: ожидали ErrInvalidRange, получили %v", tc[0], tc[1], err)
 		}
+	}
+}
+
+func TestLoadMoviesMaxIntRange(t *testing.T) {
+	var calls atomic.Int64
+	uc := NewService(fakeProvider{last: math.MaxInt, calls: &calls}, 2)
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	movies, err := uc.LoadMovies(ctx, math.MaxInt, math.MaxInt)
+	if err != nil {
+		t.Fatalf("не ожидали ошибку, получили %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("ожидали ровно 1 вызов провайдера, получили %d", got)
+	}
+	if len(movies) != 1 || movies[0].ID != math.MaxInt {
+		t.Fatalf("ожидали фильм с ID=%d, получили %+v", math.MaxInt, movies)
 	}
 }

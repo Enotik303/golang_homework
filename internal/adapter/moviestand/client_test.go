@@ -70,3 +70,26 @@ func TestGetMovieTimeout(t *testing.T) {
 		t.Fatalf("ожидали DeadlineExceeded, получили %v", err)
 	}
 }
+
+func TestGetMovieBodyTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		time.Sleep(300 * time.Millisecond)
+		fmt.Fprint(w, `{"id":1,"title":"Delayed"}`)
+	}))
+	defer srv.Close()
+
+	c := NewClient(srv.URL, 50*time.Millisecond)
+
+	_, err := c.GetMovie(context.Background(), 1)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("ожидали context.DeadlineExceeded, получили %v", err)
+	}
+	if !errors.Is(err, domain.ErrUpstream) {
+		t.Fatalf("ожидали domain.ErrUpstream, получили %v", err)
+	}
+}

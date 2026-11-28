@@ -59,7 +59,7 @@ func (c *Client) GetMovie(ctx context.Context, id int) (domain.Movie, error) {
 
 	var body movieResponse
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return domain.Movie{}, fmt.Errorf("фильм %d: %w: битый JSON: %v", id, domain.ErrUpstream, err)
+		return domain.Movie{}, fmt.Errorf("фильм %d: %w: ошибка чтения JSON: %w", id, domain.ErrUpstream, err)
 	}
 	return body.toDomain(), nil
 }

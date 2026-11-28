@@ -52,8 +52,8 @@ func (s *Service) LoadMovies(ctx context.Context, from, to int) ([]domain.Movie,
 
 	total := to - from + 1
 	jobs := make(chan int, total)
-	for id := from; id <= to; id++ {
-		jobs <- id
+	for offset := 0; offset < total; offset++ {
+		jobs <- from + offset
 	}
 	close(jobs)
 
