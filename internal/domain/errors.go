@@ -10,6 +10,7 @@ var (
 	ErrNotFound     = errors.New("фильм не найден")
 	ErrRateLimited  = errors.New("стенд ограничил частоту запросов")
 	ErrUpstream     = errors.New("ошибка внешнего стенда")
+	ErrInvalidQuery = errors.New("некорректный поисковый запрос")
 )
 
 type LoadFailure struct {

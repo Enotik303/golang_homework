@@ -26,16 +26,20 @@ type MovieProvider interface {
 	GetMovie(ctx context.Context, id int) (domain.Movie, error)
 }
 
+
 type MovieRepository interface {
 	SaveMovies(ctx context.Context, movies []domain.Movie) error
 	GetExistingIDs(ctx context.Context) (map[int]struct{}, error)
 	GetMoviesByRange(ctx context.Context, from, to int) ([]domain.Movie, error)
 	GetLastMovie(ctx context.Context) (domain.Movie, error)
+	GetAllMovies(ctx context.Context) ([]domain.Movie, error)
+	GetMoviesByIDs(ctx context.Context, ids []int) ([]domain.Movie, error)
 }
 
 type MovieUseCase interface {
 	LoadMovies(ctx context.Context, from, to int) ([]domain.Movie, error)
 	GetLastMovie(ctx context.Context) (domain.Movie, error)
+	Search(ctx context.Context, q string) ([]domain.Movie, error)
 }
 
 type MovieSyncer interface {
@@ -45,20 +49,30 @@ type MovieSyncer interface {
 type Service struct {
 	provider   MovieProvider
 	repo       MovieRepository
+	index      SearchIndex
+	cache      SearchCache
 	workers    int
 	retryDelay time.Duration
 }
 
 var (
-	_ MovieUseCase = (*Service)(nil)
-	_ MovieSyncer  = (*Service)(nil)
+	_ MovieUseCase  = (*Service)(nil)
+	_ MovieSyncer   = (*Service)(nil)
+	_ SearchIndexer = (*Service)(nil)
 )
 
-func NewService(provider MovieProvider, repo MovieRepository, workers int) *Service {
+func NewService(provider MovieProvider, repo MovieRepository, index SearchIndex, cache SearchCache, workers int) *Service {
 	if workers <= 0 {
 		workers = 1
 	}
-	return &Service{provider: provider, repo: repo, workers: workers, retryDelay: defaultRetryDelay}
+	return &Service{
+		provider:   provider,
+		repo:       repo,
+		index:      index,
+		cache:      cache,
+		workers:    workers,
+		retryDelay: defaultRetryDelay,
+	}
 }
 
 func (s *Service) LoadMovies(ctx context.Context, from, to int) ([]domain.Movie, error) {

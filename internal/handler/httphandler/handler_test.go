@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"movieservice/internal/domain"
@@ -22,6 +23,10 @@ func (f fakeUC) LoadMovies(context.Context, int, int) ([]domain.Movie, error) {
 
 func (f fakeUC) GetLastMovie(context.Context) (domain.Movie, error) {
 	return domain.Movie{ID: 7, Title: "Last"}, f.err
+}
+
+func (f fakeUC) Search(context.Context, string) ([]domain.Movie, error) {
+	return f.movies, f.err
 }
 
 func get(h http.Handler, target string) *httptest.ResponseRecorder {
@@ -100,6 +105,67 @@ func TestStorageErrorIs500(t *testing.T) {
 	h := NewRouter(fakeUC{err: errors.New("база недоступна")})
 
 	if rec := get(h, "/last-movie"); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("ожидали 500, получили %d", rec.Code)
+	}
+}
+
+func TestSearchInvalidQuery(t *testing.T) {
+	h := NewRouter(fakeUC{err: domain.ErrInvalidQuery})
+
+	for _, target := range []string{"/search", "/search?q=", "/search?q=%20%20"} {
+		rec := get(h, target)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s: ожидали 400, получили %d", target, rec.Code)
+		}
+		var body map[string]string
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] == "" {
+			t.Fatalf("%s: ожидали непустое описание ошибки, получили %q", target, rec.Body.String())
+		}
+	}
+}
+
+func TestSearchReturnsAllFields(t *testing.T) {
+	h := NewRouter(fakeUC{movies: []domain.Movie{
+		{ID: 1, Title: "Solaris", Year: 1972, Director: "Andrei Tarkovsky"},
+		{ID: 2, Title: "", Year: 0, Director: ""},
+	}})
+
+	rec := get(h, "/search?q=solaris")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ожидали 200, получили %d", rec.Code)
+	}
+	var items []map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("ожидали 2 элемента, получили %d", len(items))
+	}
+	for _, it := range items {
+		for _, field := range []string{"id", "title", "year", "director"} {
+			if _, ok := it[field]; !ok {
+				t.Fatalf("в ответе нет поля %q: %v", field, it)
+			}
+		}
+	}
+}
+
+func TestSearchNoMatchesIsEmptyArray(t *testing.T) {
+	h := NewRouter(fakeUC{})
+
+	rec := get(h, "/search?q=nothing")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ожидали 200, получили %d", rec.Code)
+	}
+	if got := strings.TrimSpace(rec.Body.String()); got != "[]" {
+		t.Fatalf("ожидали [], получили %s", got)
+	}
+}
+
+func TestSearchInternalError(t *testing.T) {
+	h := NewRouter(fakeUC{err: errors.New("redis недоступен")})
+
+	if rec := get(h, "/search?q=x"); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("ожидали 500, получили %d", rec.Code)
 	}
 }

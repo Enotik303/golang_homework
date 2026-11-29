@@ -16,6 +16,7 @@ import (
 	"movieservice/gen/moviepb"
 	"movieservice/internal/adapter/moviestand"
 	"movieservice/internal/adapter/postgres"
+	"movieservice/internal/adapter/searchstore"
 	"movieservice/internal/handler/grpchandler"
 	"movieservice/internal/handler/httphandler"
 	"movieservice/internal/usecase"
@@ -49,10 +50,20 @@ func run() error {
 	}
 	slog.Info("миграции применены")
 
+	store, err := searchstore.New(ctx, cfg.redisAddr)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+
 	provider := moviestand.NewClient(cfg.movieBaseURL, cfg.requestTimeout)
-	uc := usecase.NewService(provider, repo, cfg.workers)
+	uc := usecase.NewService(provider, repo, store, store, cfg.workers)
 
 	if err := uc.SyncMovies(ctx); err != nil {
+		return err
+	}
+
+	if err := uc.RebuildSearchIndex(ctx); err != nil {
 		return err
 	}
 

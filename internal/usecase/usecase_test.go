@@ -14,6 +14,7 @@ import (
 	"movieservice/internal/domain"
 )
 
+
 type fakeProvider struct {
 	last   int
 	failID map[int]error
@@ -53,11 +54,13 @@ func (f *flakyProvider) GetMovie(_ context.Context, id int) (domain.Movie, error
 	return domain.Movie{ID: id, Title: fmt.Sprintf("Movie %d", id)}, nil
 }
 
+
 type fakeRepo struct {
-	mu     sync.Mutex
-	data   map[int]domain.Movie
-	saved  int
-	getErr error
+	mu        sync.Mutex
+	data      map[int]domain.Movie
+	saved     int 
+	getErr    error
+	byIDCalls int 
 }
 
 func newFakeRepo(movies ...domain.Movie) *fakeRepo {
@@ -73,7 +76,7 @@ func (r *fakeRepo) SaveMovies(_ context.Context, movies []domain.Movie) error {
 	defer r.mu.Unlock()
 	for _, m := range movies {
 		if _, ok := r.data[m.ID]; ok {
-			continue
+			continue 
 		}
 		r.data[m.ID] = m
 		r.saved++
@@ -130,8 +133,9 @@ func movies(ids ...int) []domain.Movie {
 	return out
 }
 
+
 func TestGetLastMovieFromRepo(t *testing.T) {
-	uc := NewService(fakeProvider{last: 100}, newFakeRepo(movies(1, 2, 37)...), 4)
+	uc := newTestService(fakeProvider{last: 100}, newFakeRepo(movies(1, 2, 37)...), 4)
 
 	m, err := uc.GetLastMovie(context.Background())
 	if err != nil {
@@ -143,7 +147,7 @@ func TestGetLastMovieFromRepo(t *testing.T) {
 }
 
 func TestGetLastMovieEmptyDB(t *testing.T) {
-	uc := NewService(fakeProvider{last: 100}, newFakeRepo(), 4)
+	uc := newTestService(fakeProvider{last: 100}, newFakeRepo(), 4)
 
 	_, err := uc.GetLastMovie(context.Background())
 	if !errors.Is(err, domain.ErrNotFound) {
@@ -153,7 +157,7 @@ func TestGetLastMovieEmptyDB(t *testing.T) {
 
 func TestLoadMoviesSortedByIDAndDoesNotCallStand(t *testing.T) {
 	var calls atomic.Int64
-	uc := NewService(fakeProvider{last: 10, calls: &calls}, newFakeRepo(movies(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)...), 3)
+	uc := newTestService(fakeProvider{last: 10, calls: &calls}, newFakeRepo(movies(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)...), 3)
 
 	got, err := uc.LoadMovies(context.Background(), 3, 7)
 	if err != nil {
@@ -173,7 +177,7 @@ func TestLoadMoviesSortedByIDAndDoesNotCallStand(t *testing.T) {
 }
 
 func TestLoadMoviesPartial(t *testing.T) {
-	uc := NewService(fakeProvider{}, newFakeRepo(movies(1, 2, 3)...), 2)
+	uc := newTestService(fakeProvider{}, newFakeRepo(movies(1, 2, 3)...), 2)
 
 	got, err := uc.LoadMovies(context.Background(), 2, 5)
 
@@ -193,7 +197,7 @@ func TestLoadMoviesPartial(t *testing.T) {
 }
 
 func TestLoadMoviesAllMissing(t *testing.T) {
-	uc := NewService(fakeProvider{}, newFakeRepo(movies(1, 2, 3)...), 2)
+	uc := newTestService(fakeProvider{}, newFakeRepo(movies(1, 2, 3)...), 2)
 
 	got, err := uc.LoadMovies(context.Background(), 10, 12)
 	if got != nil || !errors.Is(err, domain.ErrNotFound) {
@@ -202,7 +206,7 @@ func TestLoadMoviesAllMissing(t *testing.T) {
 }
 
 func TestLoadMoviesInvalidRange(t *testing.T) {
-	uc := NewService(fakeProvider{}, newFakeRepo(movies(1, 2, 3)...), 2)
+	uc := newTestService(fakeProvider{}, newFakeRepo(movies(1, 2, 3)...), 2)
 
 	for _, tc := range [][2]int{{5, 2}, {0, 3}, {-1, 3}, {1, MaxRange + 1}} {
 		_, err := uc.LoadMovies(context.Background(), tc[0], tc[1])
@@ -216,7 +220,7 @@ func TestLoadMoviesRepoError(t *testing.T) {
 	boom := errors.New("база недоступна")
 	repo := newFakeRepo()
 	repo.getErr = boom
-	uc := NewService(fakeProvider{}, repo, 2)
+	uc := newTestService(fakeProvider{}, repo, 2)
 
 	_, err := uc.LoadMovies(context.Background(), 1, 3)
 	if !errors.Is(err, boom) {
@@ -225,7 +229,7 @@ func TestLoadMoviesRepoError(t *testing.T) {
 }
 
 func TestLoadMoviesMaxIntRange(t *testing.T) {
-	uc := NewService(fakeProvider{}, newFakeRepo(movies(math.MaxInt)...), 2)
+	uc := newTestService(fakeProvider{}, newFakeRepo(movies(math.MaxInt)...), 2)
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -250,7 +254,7 @@ func ids(ms map[int]domain.Movie) []int {
 
 func TestSyncDownloadsOnlyMissing(t *testing.T) {
 	repo := newFakeRepo(movies(1, 2)...)
-	uc := NewService(fakeProvider{last: 5}, repo, 3)
+	uc := newTestService(fakeProvider{last: 5}, repo, 3)
 
 	if err := uc.SyncMovies(context.Background()); err != nil {
 		t.Fatal(err)
@@ -265,7 +269,7 @@ func TestSyncDownloadsOnlyMissing(t *testing.T) {
 
 func TestSyncIsIdempotent(t *testing.T) {
 	repo := newFakeRepo()
-	uc := NewService(fakeProvider{last: 20}, repo, 4)
+	uc := newTestService(fakeProvider{last: 20}, repo, 4)
 
 	for i := 0; i < 2; i++ {
 		if err := uc.SyncMovies(context.Background()); err != nil {
@@ -279,7 +283,7 @@ func TestSyncIsIdempotent(t *testing.T) {
 
 func TestSyncSkipsGapsOnStand(t *testing.T) {
 	repo := newFakeRepo()
-	uc := NewService(fakeProvider{last: 5, failID: map[int]error{2: domain.ErrNotFound}}, repo, 2)
+	uc := newTestService(fakeProvider{last: 5, failID: map[int]error{2: domain.ErrNotFound}}, repo, 2)
 
 	if err := uc.SyncMovies(context.Background()); err != nil {
 		t.Fatalf("дырка в нумерации не должна быть ошибкой, получили %v", err)
@@ -291,7 +295,7 @@ func TestSyncSkipsGapsOnStand(t *testing.T) {
 
 func TestSyncReportsFailuresButSavesRest(t *testing.T) {
 	repo := newFakeRepo()
-	uc := NewService(fakeProvider{last: 5, failID: map[int]error{2: domain.ErrUpstream}}, repo, 2)
+	uc := newTestService(fakeProvider{last: 5, failID: map[int]error{2: domain.ErrUpstream}}, repo, 2)
 
 	err := uc.SyncMovies(context.Background())
 
@@ -307,7 +311,7 @@ func TestSyncReportsFailuresButSavesRest(t *testing.T) {
 func TestSyncRetriesRateLimit(t *testing.T) {
 	repo := newFakeRepo()
 	provider := &flakyProvider{last: 4, failTimes: 2, attempts: map[int]int{}}
-	uc := NewService(provider, repo, 2)
+	uc := newTestService(provider, repo, 2)
 	uc.retryDelay = time.Millisecond
 
 	if err := uc.SyncMovies(context.Background()); err != nil {
@@ -320,7 +324,7 @@ func TestSyncRetriesRateLimit(t *testing.T) {
 
 func TestSyncEmptyStand(t *testing.T) {
 	repo := newFakeRepo()
-	uc := NewService(fakeProvider{last: 0}, repo, 2)
+	uc := newTestService(fakeProvider{last: 0}, repo, 2)
 
 	if err := uc.SyncMovies(context.Background()); err != nil {
 		t.Fatalf("пустой стенд — не ошибка, получили %v", err)
@@ -331,7 +335,7 @@ func TestSyncEmptyStand(t *testing.T) {
 }
 
 func TestSyncStandDown(t *testing.T) {
-	uc := NewService(fakeProvider{last: 5, failID: map[int]error{
+	uc := newTestService(fakeProvider{last: 5, failID: map[int]error{
 		(MaxID + 1) / 2: domain.ErrUpstream,
 	}}, newFakeRepo(), 2)
 
@@ -344,9 +348,44 @@ func TestSyncStandDown(t *testing.T) {
 func TestSyncCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	uc := NewService(fakeProvider{last: 5}, newFakeRepo(), 2)
+	uc := newTestService(fakeProvider{last: 5}, newFakeRepo(), 2)
 
 	if err := uc.SyncMovies(ctx); err == nil {
 		t.Fatal("ожидали ошибку при отменённом контексте")
 	}
+}
+
+func (r *fakeRepo) GetAllMovies(context.Context) ([]domain.Movie, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
+	out := make([]domain.Movie, 0, len(r.data))
+	for _, m := range r.data {
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func (r *fakeRepo) GetMoviesByIDs(_ context.Context, ids []int) ([]domain.Movie, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.byIDCalls++
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
+	var out []domain.Movie
+	for _, id := range ids {
+		if m, ok := r.data[id]; ok {
+			out = append(out, m)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
+func newTestService(p MovieProvider, r MovieRepository, workers int) *Service {
+	return NewService(p, r, newFakeIndex(), newFakeCache(), workers)
 }
