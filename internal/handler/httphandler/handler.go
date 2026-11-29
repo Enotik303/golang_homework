@@ -25,6 +25,13 @@ type movieDTO struct {
 	Error    string `json:"error,omitempty"`
 }
 
+type searchMovieDTO struct {
+	ID       int    `json:"id"`
+	Title    string `json:"title"`
+	Year     int    `json:"year"`
+	Director string `json:"director"`
+}
+
 type errorBody struct {
 	Error string `json:"error"`
 }
@@ -35,6 +42,7 @@ func NewRouter(uc usecase.MovieUseCase) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /load-movies", h.loadMovies)
 	mux.HandleFunc("GET /last-movie", h.lastMovie)
+	mux.HandleFunc("GET /search", h.search)
 	registerSwagger(mux)
 	return mux
 }
@@ -80,6 +88,20 @@ func (h *Handler) lastMovie(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toDTO(m))
 }
 
+func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
+	movies, err := h.uc.Search(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+
+	items := make([]searchMovieDTO, 0, len(movies))
+	for _, m := range movies {
+		items = append(items, searchMovieDTO{ID: m.ID, Title: m.Title, Year: m.Year, Director: m.Director})
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
 func toDTO(m domain.Movie) movieDTO {
 	return movieDTO{ID: m.ID, Title: m.Title, Year: m.Year, Director: m.Director}
 }
@@ -96,7 +118,7 @@ func intParam(w http.ResponseWriter, r *http.Request, name string) (int, bool) {
 
 func statusFor(err error) int {
 	switch {
-	case errors.Is(err, domain.ErrInvalidRange):
+	case errors.Is(err, domain.ErrInvalidRange), errors.Is(err, domain.ErrInvalidQuery):
 		return http.StatusBadRequest
 	case errors.Is(err, domain.ErrNotFound):
 		return http.StatusNotFound
@@ -109,7 +131,6 @@ func statusFor(err error) int {
 	case errors.Is(err, domain.ErrUpstream):
 		return http.StatusBadGateway
 	default:
-		// данные читаются из БД, поэтому всё остальное — внутренняя ошибка сервиса
 		return http.StatusInternalServerError
 	}
 }

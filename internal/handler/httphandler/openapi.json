@@ -15,14 +15,20 @@
             "in": "query",
             "required": true,
             "description": "id первого фильма",
-            "schema": { "type": "integer", "minimum": 1 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
           },
           {
             "name": "to",
             "in": "query",
             "required": true,
             "description": "id последнего фильма",
-            "schema": { "type": "integer", "minimum": 1 }
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         ],
         "responses": {
@@ -32,15 +38,25 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "items": { "$ref": "#/components/schemas/MovieItem" }
+                  "items": {
+                    "$ref": "#/components/schemas/MovieItem"
+                  }
                 }
               }
             }
           },
-          "400": { "$ref": "#/components/responses/BadRequest" },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "500": { "$ref": "#/components/responses/InternalError" },
-          "504": { "$ref": "#/components/responses/GatewayTimeout" }
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
         }
       }
     },
@@ -52,13 +68,60 @@
             "description": "Последний фильм в БД",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/Movie" }
+                "schema": {
+                  "$ref": "#/components/schemas/Movie"
+                }
               }
             }
           },
-          "404": { "$ref": "#/components/responses/NotFound" },
-          "500": { "$ref": "#/components/responses/InternalError" },
-          "504": { "$ref": "#/components/responses/GatewayTimeout" }
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "504": {
+            "$ref": "#/components/responses/GatewayTimeout"
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "summary": "Поиск фильмов по словам из названия и режиссёра",
+        "description": "Регистронезависимый поиск по целым словам. Для нескольких слов используется AND: фильм должен содержать все слова. Ответ кэшируется на 1 час.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "Поисковый запрос (не пустой)",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Tarkovsky"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Массив найденных фильмов (пустой массив, если совпадений нет)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Movie"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
         }
       }
     }
@@ -68,46 +131,95 @@
       "Movie": {
         "type": "object",
         "properties": {
-          "id": { "type": "integer", "example": 1 },
-          "title": { "type": "string", "example": "To Rome with Love" },
-          "year": { "type": "integer", "example": 2012 },
-          "director": { "type": "string", "example": "Woody Allen" }
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "title": {
+            "type": "string",
+            "example": "To Rome with Love"
+          },
+          "year": {
+            "type": "integer",
+            "example": 2012
+          },
+          "director": {
+            "type": "string",
+            "example": "Woody Allen"
+          }
         }
       },
       "MovieItem": {
         "type": "object",
         "description": "Фильм либо, если загрузка не удалась, id с описанием ошибки.",
         "properties": {
-          "id": { "type": "integer" },
-          "title": { "type": "string" },
-          "year": { "type": "integer" },
-          "director": { "type": "string" },
-          "error": { "type": "string", "description": "Заполнено только если фильм не загрузился" }
+          "id": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "director": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "Заполнено только если фильм не загрузился"
+          }
         }
       },
       "Error": {
         "type": "object",
         "properties": {
-          "error": { "type": "string" }
+          "error": {
+            "type": "string"
+          }
         }
       }
     },
     "responses": {
       "BadRequest": {
-        "description": "Некорректные параметры from/to",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        "description": "Некорректные параметры (from/to или пустой q)",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "NotFound": {
         "description": "Фильм не найден в БД",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "InternalError": {
         "description": "Внутренняя ошибка сервиса (например, недоступна БД)",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       },
       "GatewayTimeout": {
         "description": "БД не ответила за отведённое время",
-        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
       }
     }
   }

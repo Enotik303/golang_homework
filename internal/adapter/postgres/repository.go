@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"sort"
+	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib" // регистрирует драйвер "pgx" для database/sql
 	"github.com/pressly/goose/v3"
@@ -145,4 +147,72 @@ func (r *Repository) GetLastMovie(ctx context.Context) (domain.Movie, error) {
 		return domain.Movie{}, fmt.Errorf("чтение последнего фильма из БД: %w", err)
 	}
 	return m, nil
+}
+
+func (r *Repository) GetAllMovies(ctx context.Context) ([]domain.Movie, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, title, year, director
+		FROM movies
+		ORDER BY id ASC
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("чтение всех фильмов из БД: %w", err)
+	}
+	defer rows.Close()
+
+	return scanMovies(rows)
+}
+
+const maxIDsPerQuery = 5000
+
+func (r *Repository) GetMoviesByIDs(ctx context.Context, ids []int) ([]domain.Movie, error) {
+	var movies []domain.Movie
+	for start := 0; start < len(ids); start += maxIDsPerQuery {
+		chunk := ids[start:min(start+maxIDsPerQuery, len(ids))]
+
+		args := make([]any, 0, len(chunk))
+		placeholders := make([]string, 0, len(chunk))
+		for _, id := range chunk {
+			if id > math.MaxInt32 { 
+				continue
+			}
+			args = append(args, id)
+			placeholders = append(placeholders, fmt.Sprintf("$%d", len(args)))
+		}
+		if len(args) == 0 {
+			continue
+		}
+
+		rows, err := r.db.QueryContext(ctx, `
+			SELECT id, title, year, director
+			FROM movies
+			WHERE id IN (`+strings.Join(placeholders, ",")+`)
+		`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("чтение фильмов по id из БД: %w", err)
+		}
+		part, err := scanMovies(rows)
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+		movies = append(movies, part...)
+	}
+	sort.Slice(movies, func(i, j int) bool { return movies[i].ID < movies[j].ID })
+	return movies, nil
+}
+
+func scanMovies(rows *sql.Rows) ([]domain.Movie, error) {
+	var movies []domain.Movie
+	for rows.Next() {
+		var m domain.Movie
+		if err := rows.Scan(&m.ID, &m.Title, &m.Year, &m.Director); err != nil {
+			return nil, fmt.Errorf("сканирование фильма: %w", err)
+		}
+		movies = append(movies, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("итерация по фильмам: %w", err)
+	}
+	return movies, nil
 }
